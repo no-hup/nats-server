@@ -1724,3 +1724,27 @@ func TestDirStoreExpirationWithMissingFile(t *testing.T) {
 	store.Unlock()
 	require_Equal(t, tracked, 0)
 }
+
+func TestDirStoreDeleteWithMissingFileUntracks(t *testing.T) {
+	dir := t.TempDir()
+	store, err := NewExpiringDirJWTStore(dir, false, false, HardDelete, time.Hour, 0, false, 0, nil)
+	require_NoError(t, err)
+	defer store.Close()
+
+	kp, err := nkeys.CreateAccount()
+	require_NoError(t, err)
+	createTestAccount(t, store, 0, kp)
+	pub, err := kp.PublicKey()
+	require_NoError(t, err)
+
+	// The JWT file is gone, but the index still tracks it.
+	require_NoError(t, os.Remove(filepath.Join(dir, pub+fileExtension)))
+
+	// Deleting the JWT must stop tracking it, so the hash matches the files on disk.
+	require_NoError(t, store.delete(pub, time.Now().Unix(), nil))
+	store.Lock()
+	tracked := len(store.expiration.idx)
+	store.Unlock()
+	require_Equal(t, tracked, 0)
+	require_Equal(t, store.Hash(), [sha256.Size]byte{})
+}

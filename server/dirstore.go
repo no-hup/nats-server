@@ -625,6 +625,8 @@ func (store *DirJWTStore) deleteWithProof(publicKey string, deletedAt int64, del
 		}
 	}
 	if live == nil {
+		// The file is already gone, but it could still be tracked.
+		store.expiration.unTrack(publicKey)
 		return nil
 	}
 	if err := os.Remove(name); err != nil && !os.IsNotExist(err) {
