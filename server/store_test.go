@@ -2062,3 +2062,36 @@ func TestStoreConsumerAckAllWithRedeliveredDeliverySequence(t *testing.T) {
 		},
 	)
 }
+
+func TestStoreMultiLastSeqsMaxSeqPastLastSeq(t *testing.T) {
+	testAllStoreAllPermutations(
+		t, false,
+		StreamConfig{Name: "zzz", Subjects: []string{"foo.*"}},
+		func(t *testing.T, fs StreamStore) {
+			for _, subj := range []string{"foo.a", "foo.b", "foo.a", "foo.c"} {
+				_, _, err := fs.StoreMsg(subj, nil, nil, 0)
+				require_NoError(t, err)
+			}
+			// A maxSeq past the last sequence must cover the whole stream.
+			seqs, err := fs.MultiLastSeqs([]string{"foo.*"}, 100, 0)
+			require_NoError(t, err)
+			slices.Sort(seqs)
+			require_True(t, slices.Equal(seqs, []uint64{2, 3, 4}))
+
+			// maxAllowed must still be enforced.
+			_, err = fs.MultiLastSeqs([]string{"foo.*"}, 100, 1)
+			require_Error(t, err, ErrTooManyResults)
+
+			// Direct get batch path.
+			var got []uint64
+			total, _, err := fs.MultiLastMsgs([]string{"foo.*"}, 0, 100, 0, func(sm *StoreMsg, _ uint64) bool {
+				got = append(got, sm.seq)
+				return true
+			})
+			require_NoError(t, err)
+			require_Equal(t, total, 3)
+			slices.Sort(got)
+			require_True(t, slices.Equal(got, []uint64{2, 3, 4}))
+		},
+	)
+}

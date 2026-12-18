@@ -4248,8 +4248,8 @@ func (fs *fileStore) multiLastSeqsLocked(filters []string, maxSeq uint64, maxAll
 	lastBlkIndex := len(fs.blks) - 1
 	lastMB := fs.blks[lastBlkIndex]
 
-	// Implied last sequence.
-	if maxSeq == 0 {
+	// Implied last sequence, also clamp a maxSeq past the end of the stream.
+	if maxSeq == 0 || maxSeq > fs.state.LastSeq {
 		maxSeq = fs.state.LastSeq
 	} else {
 		// Udate last mb index if not last seq.
